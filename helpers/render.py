@@ -146,20 +146,46 @@ def is_hdr_source(video: Path) -> bool:
         return False
 
 
+# `stream_side_data_list` is the section name ffprobe 4.4 (and newer) matches;
+# the shorter `stream_side_data` spelling only exists in recent builds and makes
+# older ffprobe reject the whole -show_entries value before it reads the file.
+# The second entry is the retry for such a build: coded dimensions still decide
+# orientation, only the display-matrix rotation is unavailable there.
+PORTRAIT_PROBE_ENTRIES = (
+    "stream=width,height:stream_side_data_list",
+    "stream=width,height",
+)
+
+
+def probe_video_stream(video: Path) -> dict | None:
+    """Return the first video stream ffprobe reports, or None."""
+    for index, entries in enumerate(PORTRAIT_PROBE_ENTRIES):
+        try:
+            out = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", entries,
+                 "-of", "json", str(video)],
+                capture_output=True, text=True, check=True,
+            )
+        except subprocess.CalledProcessError:
+            continue
+        if index:
+            print(
+                f"warning: ffprobe rejected the side-data probe for {video}; "
+                "display-matrix rotation is unavailable, so orientation falls "
+                "back to the coded dimensions"
+            )
+        streams = json.loads(out.stdout).get("streams") or []
+        return streams[0] if streams else None
+    return None
+
+
 def is_portrait_source(video: Path) -> bool:
     """Return True if the displayed video is portrait, including rotation."""
     try:
-        out = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0",
-             "-show_entries",
-             "stream=width,height:stream_side_data=rotation",
-             "-of", "json", str(video)],
-            capture_output=True, text=True, check=True,
-        )
-        streams = json.loads(out.stdout).get("streams") or []
-        if not streams:
+        stream = probe_video_stream(video)
+        if stream is None:
             return False
-        stream = streams[0]
         w, h = int(stream["width"]), int(stream["height"])
 
         # ffmpeg autorotates display-matrix side data before applying filters.
