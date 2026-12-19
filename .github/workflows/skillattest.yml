@@ -39,7 +39,7 @@ jobs:
           "$RUNNER_TEMP/skillattest/bin/pip" install --quiet --no-deps --only-binary :all: --require-hashes -r "$RUNNER_TEMP/skillattest.txt"
           "$RUNNER_TEMP/skillattest/bin/skillattest" --version
 
-      - name: Scan skills and MCP configurations
+      - name: Scan skills
         env:
           INPUTS: |
             .
