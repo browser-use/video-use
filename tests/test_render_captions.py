@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import tempfile
@@ -60,6 +62,18 @@ class ChunkWordsTests(unittest.TestCase):
 
 
 class BuildMasterSrtTests(unittest.TestCase):
+    def test_status_output_supports_windows_encoding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            edit = Path(directory)
+            output = edit / "master.srt"
+            buffer = io.BytesIO()
+            with io.TextIOWrapper(buffer, encoding="cp1252") as stdout:
+                with contextlib.redirect_stdout(stdout):
+                    render.build_master_srt({"sources": {}, "ranges": []}, edit, output)
+                stdout.flush()
+                self.assertIn("master SRT", buffer.getvalue().decode("cp1252"))
+            self.assertEqual(output.read_text(), "")
+
     def test_output_timeline_cues(self):
         with tempfile.TemporaryDirectory() as d:
             edit = Path(d)
